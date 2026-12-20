@@ -1,0 +1,6 @@
+.godot/
+build/
+*.import
+export_credentials.cfg
+node_modules/
+__pycache__/

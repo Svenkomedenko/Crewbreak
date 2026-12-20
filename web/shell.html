@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#070a1a">
+<title>$GODOT_PROJECT_NAME</title>
+<style>
+html, body, #canvas { margin: 0; padding: 0; border: 0; }
+html, body { width: 100%; height: 100%; }
+body { color: #fff; background: #070a1a; overflow: hidden; touch-action: none;
+  -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; }
+#canvas:focus { outline: none; }
+#status { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center;
+  align-items: center; visibility: hidden; z-index: 2; overflow: hidden;
+  background: radial-gradient(ellipse at 70% 30%, #1d2a6b 0%, #0b1030 45%, #05071a 100%);
+  font-family: 'Trebuchet MS', 'Arial Rounded MT Bold', Arial, sans-serif; }
+#stars { position: absolute; inset: 0; }
+.star { position: absolute; background: #fff; border-radius: 50%; animation: tw 2.4s infinite ease-in-out; }
+@keyframes tw { 0%,100% { opacity: .25 } 50% { opacity: 1 } }
+#planet { position: absolute; right: -8vmin; bottom: -10vmin; width: 44vmin; height: 44vmin; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ff9a5a, #c2412d 55%, #5a1530 100%);
+  box-shadow: 0 0 60px rgba(255,120,80,.35); }
+#astro { width: 84px; height: 104px; position: relative; animation: float 3s infinite ease-in-out; margin-bottom: 26px; z-index: 1; }
+@keyframes float { 0%,100% { transform: translateY(0) rotate(-6deg) } 50% { transform: translateY(-14px) rotate(6deg) } }
+#astro .body { position: absolute; left: 14px; top: 0; width: 56px; height: 82px; background: #e8343f; border-radius: 28px 28px 18px 18px; }
+#astro .pack { position: absolute; left: 0; top: 22px; width: 20px; height: 44px; background: #a31c2a; border-radius: 9px; }
+#astro .visor { position: absolute; left: 34px; top: 16px; width: 44px; height: 26px; background: #8fd8ff; border-radius: 14px; box-shadow: inset -6px -4px 0 #5fb2e0; }
+#astro .leg1, #astro .leg2 { position: absolute; top: 74px; width: 22px; height: 26px; background: #e8343f; border-radius: 0 0 10px 10px; }
+#astro .leg1 { left: 16px } #astro .leg2 { left: 46px }
+#title { font-size: 9vmin; font-weight: 900; letter-spacing: .08em; text-shadow: 0 6px 0 #1b2456, 0 0 30px rgba(120,170,255,.6); z-index: 1; }
+#sub { margin-top: 6px; color: #9fb6ff; font-size: 2.4vmin; letter-spacing: .3em; z-index: 1; }
+#bar { margin-top: 28px; width: min(60vw, 520px); height: 18px; border-radius: 9px; background: #121a44;
+  border: 2px solid #3b4c9a; overflow: hidden; z-index: 1; }
+#fill { height: 100%; width: 4%; border-radius: 9px; background: linear-gradient(90deg, #3ee08b, #9effc3);
+  box-shadow: 0 0 14px #3ee08b; transition: width .2s ease-out; }
+#pct { margin-top: 10px; color: #c9d6ff; font-size: 14px; z-index: 1; }
+#status-notice { display: none; margin: 18px 2rem 0; padding: 1rem; border-radius: .6rem; background: #5b3943;
+  border: 1px solid #9b3943; color: #eee; text-align: center; z-index: 1; }
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas">Your browser does not support the canvas tag.</canvas>
+<noscript>Your browser does not support JavaScript.</noscript>
+<div id="status">
+  <div id="stars"></div><div id="planet"></div>
+  <div id="astro"><div class="pack"></div><div class="body"></div><div class="visor"></div><div class="leg1"></div><div class="leg2"></div></div>
+  <div id="title">CREWBREAK</div>
+  <div id="sub">LOADING STATION</div>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="pct">0%</div>
+  <div id="status-notice"></div>
+</div>
+<script src="$GODOT_URL"></script>
+<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+(function () {
+  const statusOverlay = document.getElementById('status');
+  const fill = document.getElementById('fill');
+  const pct = document.getElementById('pct');
+  const notice = document.getElementById('status-notice');
+  const stars = document.getElementById('stars');
+  for (let i = 0; i < 90; i++) {
+    const s = document.createElement('div'); s.className = 'star';
+    const size = Math.random() * 2.5 + 1;
+    s.style.width = s.style.height = size + 'px';
+    s.style.left = (Math.random() * 100) + '%'; s.style.top = (Math.random() * 100) + '%';
+    s.style.animationDelay = (Math.random() * 2.4) + 's';
+    stars.appendChild(s);
+  }
+  statusOverlay.style.visibility = 'visible';
+  let done = false;
+  function fail(err) {
+    console.error(err);
+    notice.textContent = (err instanceof Error) ? err.message : String(err || 'An unknown error occurred');
+    notice.style.display = 'block';
+  }
+  const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+  if (missing.length !== 0) {
+    fail('Your browser is missing features required to run this game:\n' + missing.join('\n'));
+    return;
+  }
+  engine.startGame({
+    onProgress: function (current, total) {
+      if (current > 0 && total > 0) {
+        const p = Math.min(100, Math.round(current / total * 100));
+        fill.style.width = Math.max(4, p) + '%';
+        pct.textContent = p + '%';
+      }
+    },
+  }).then(() => {
+    done = true;
+    fill.style.width = '100%'; pct.textContent = '100%';
+    statusOverlay.style.transition = 'opacity .4s'; statusOverlay.style.opacity = '0';
+    setTimeout(() => statusOverlay.remove(), 450);
+  }, fail);
+}());
+</script>
+</body>
+</html>
