@@ -48,6 +48,21 @@ cd build/web && python -m http.server 8000
 
 Open <http://localhost:8000> in Chrome, Edge, Firefox or Safari (desktop or mobile on the same network).
 
+### Single HTML file
+
+`dist/crewbreak.html` is the whole game in **one self-contained file** (about
+11 MB): the engine, the game data and the audio worklet are embedded
+(gzip + base64) and unpacked in the browser. Double-click it to play from disk,
+or upload just this one file anywhere. Rebuild it after a new web export with:
+
+```bash
+python tools/make_single_html.py     # writes build/crewbreak.html
+```
+
+It needs a browser with `DecompressionStream` (Chrome/Edge 80+, Firefox 113+,
+Safari 16.4+). Opened from disk (`file://`), settings are stored per file
+location by the browser; AI dialogue via an API key also works from disk.
+
 ## 4. Publish
 
 ### itch.io
