@@ -31,8 +31,9 @@ class Dof extends Pass {
     this.m = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, d: { value: this.dub.texture }, r: { value: new THREE.Vector2 }, f: { value: 100 }, a: { value: 1 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader: `varying vec2 u;uniform sampler2D t,d;uniform vec2 r;uniform float f,a;const float R=12.;
       float coc(float z){float s=r.y/1080.;return clamp(a*40.*(z-f)/z,-R,R)*s;}
-      void main(){float z0=texture2D(d,u).r,c0=abs(coc(z0)),mx=R*r.y/1080.;vec3 s=texture2D(t,u).rgb;float w=1.;
-       if(a>.01)for(int i=1;i<80;i++){float q=sqrt(float(i)/79.)*mx,g=float(i)*2.39996323;vec2 p=u+vec2(cos(g),sin(g))*q/r;float z=texture2D(d,p).r,c=abs(coc(z));if(z>z0)c=min(c,c0*2.);
+      void main(){float z0=texture2D(d,u).r,c0=z0>800.?0.:abs(coc(z0)),mx=R*r.y/1080.;vec3 s=texture2D(t,u).rgb;float w=1.;
+       if(a>.01)for(int i=1;i<80;i++){float q=sqrt(float(i)/79.)*mx,g=float(i)*2.39996323;vec2 p=u+vec2(cos(g),sin(g))*q/r;float z=texture2D(d,p).r,c=abs(coc(z));if(z>800.)c=c0;else if(z>z0)c=min(c,c0*2.); // prazna pozadina je već meka: ne zamućuje se i ne širi rubove predmeta
+        
         float k=smoothstep(q-.7,q+.7,c);s+=mix(s/w,min(texture2D(t,p).rgb,vec3(4.)),k);w+=1.;}
        gl_FragColor=vec4(s/w,1.);}` });
     this.q = new FullScreenQuad(this.m);

@@ -4,6 +4,8 @@
 * `video/sat.mp4` – film iz iste scene: sastavljanje, rastavljanje i ponovno sastavljanje.
 * `video/film.js`, `render.js`, `zvuk.py` – scenarij, iscrtavanje kadrova i sinteza zvuka.
 
+U rastavljenom prikazu navedeni su samo glavni sklopovi (popis `GLAVNI`; na mobitelu njih deset). Naziv i opis svakog dijela otvaraju se dodirom ili klikom na taj dio. Na uspravnom zaslonu dijelovi se nižu odozgo prema dolje.
+
 Tablica `DIJELOVI` na početku skripte jedino je mjesto na kojemu se određuju položaj, smjer i redoslijed rastavljanja.
 
 Ponovna izrada filma (potrebni su Node.js, Playwright, Python s paketom NumPy i ffmpeg):

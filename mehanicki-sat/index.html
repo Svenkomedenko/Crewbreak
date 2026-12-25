@@ -17,7 +17,7 @@ h1{font-size:19px;font-weight:600;line-height:1.2;margin:0;letter-spacing:-.01em
 #faza{margin:3px 0 0;color:var(--dim);font-size:14px}
 #lines,#labels{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;transition:opacity .25s}
 #lines g{opacity:0}
-#lines line{stroke:#fff;stroke-opacity:.42;stroke-width:1}
+#lines line{stroke:#fff;stroke-opacity:.5;stroke-width:1}
 #lines circle{fill:#fff}
 #lines .sel line{stroke:var(--acc);stroke-opacity:1}
 #lines .sel circle{fill:var(--acc)}
@@ -25,7 +25,8 @@ h1{font-size:19px;font-weight:600;line-height:1.2;margin:0;letter-spacing:-.01em
 #labels button:hover{background:#34363b}
 #labels .sel{background:var(--acc);color:#1b0508}
 #labels.off button{pointer-events:none}
-.compact #labels button{font-size:11px;line-height:17px;padding:0 5px}
+.compact #labels button{font-size:13px;line-height:24px;padding:0 8px}
+#labels button.van{display:none}
 #info{position:fixed;right:24px;top:18px;width:310px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px 15px;backdrop-filter:blur(10px)}
 #info[hidden]{display:none}
 #info h2{font-size:17px;line-height:1.25;margin:0 34px 6px 0}
@@ -57,6 +58,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
  #bar{width:calc(100% - 16px);bottom:max(8px,env(safe-area-inset-bottom));padding:6px 8px}
  #bar button,#bar select{font-size:13px;padding:0 8px;height:42px}.slide .t{display:none}.slide{flex:1 1 calc(100% - 140px)}.slide output{width:5ch}#bar .seg{flex:1;gap:5px}#bar .seg button{flex:1 1 auto;padding:0 5px}#bar #brzina{width:64px;order:-1}
 }
+@media(max-height:500px) and (min-width:640px){#bar{flex-wrap:nowrap;width:calc(100% - 24px);bottom:8px;padding:5px 8px}.slide{order:0;flex:1}.slide .t{display:none}#play{order:0}#bar button,#bar select{height:38px;font-size:13px;padding:0 9px}h1{font-size:16px}#faza{font-size:12px;margin-top:0}header{top:8px;left:14px}#info{top:8px;right:12px;width:270px}}
 </style>
 <script type="importmap">
 {"imports":{
@@ -682,12 +684,14 @@ function rastavi(p) {
 const platno = document.getElementById('c'), mob = matchMedia('(pointer:coarse)').matches;
 const renderer = new THREE.WebGLRenderer({ canvas: platno, antialias: false, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-const pm = new THREE.PMREMGenerator(renderer), soba = new RoomEnvironment; // zatamnjeni zidovi daju kontrastnije odsjaje na metalu
+const soba = new RoomEnvironment; // zatamnjeni zidovi daju kontrastnije odsjaje na metalu
 soba.traverse(m => { if (m.isMesh && m.material.isMeshStandardMaterial) m.material.color.multiplyScalar(.16); });
 for (const [x, y, z, w, h, k] of [[-9, 5, 8, 1.2, 9, 16], [9.5, 3, -5, .8, 10, 20], [0, 11, 0, 9, 1.4, 12], [4, 1, 11, .5, 8, 14], [-5, 3, -11, 1, 9, 15], [0, -6, 9, 10, .5, 4]]) { // softbox plohe za duge odsjaje
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k * .97, k * .93), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); soba.add(m);
 }
-scena.environment = pm.fromScene(soba, .025).texture; scena.environmentIntensity = 1; scena.environmentRotation.y = .6; pm.dispose();
+let okolis = null; // odsjaji postoje samo u memoriji grafičkog procesora, pa se nakon gubitka konteksta moraju ponovno izraditi
+function izradiOkolis() { const pm = new THREE.PMREMGenerator(renderer); okolis = pm.fromScene(soba, .025); scena.environment = okolis.texture; pm.dispose(); }
+izradiOkolis(); scena.environmentIntensity = 1; scena.environmentRotation.y = .6;
 const kam = new THREE.PerspectiveCamera(26, 1, 5, 1500);
 const glavno = new THREE.DirectionalLight(0xfff1de, 2.4), rubno = new THREE.DirectionalLight(0xa9c8ff, 1.5), dopuna = new THREE.DirectionalLight(0xffffff, .35), prelet = new THREE.DirectionalLight(0xffe9cf, 1.6); // „prelet” polako klizi preko metala
 glavno.castShadow = true; glavno.shadow.mapSize.setScalar(mob ? 1024 : 2048); glavno.shadow.radius = 4; glavno.shadow.normalBias = .06; glavno.shadow.bias = -.0004; scena.add(glavno, glavno.target, rubno, rubno.target, dopuna, dopuna.target, prelet, prelet.target);
@@ -708,14 +712,19 @@ const prah = (() => { const n = mob ? 110 : 220, P = new Float32Array(n * 3), F 
   const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: { value: 0 }, h: { value: 800 }, k: { value: 1 } },
     vertexShader: 'attribute float f;uniform float t,h;varying float o;void main(){vec3 p=position+vec3(sin(t*.13+f*40.)*7.,mod(t*(.5+f)+f*150.,150.)-75.-position.y,cos(t*.11+f*70.)*7.);vec4 m=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;gl_PointSize=clamp((.35+f*.75)*h/-m.z*2.2,1.,18.);o=(.35+.65*sin(t*(.4+f)+f*90.))*smoothstep(75.,45.,abs(p.y))*smoothstep(20.,90.,-m.z);}',
     fragmentShader: 'varying float o;uniform float k;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vec3(.15,.145,.135)*max(o,0.)*k*exp(-d*d*4.)*step(d,1.),1.);}' })); m.frustumCulled = false; scena.add(m); return m; })();
-const cilj = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }), skladatelj = new EffectComposer(renderer, cilj);
+const cilj = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, resolveDepthBuffer: false }), skladatelj = new EffectComposer(renderer, cilj);
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .12, .6, 1.2); bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader.replace('float v =', 'texel.rgb = min( texel.rgb, vec3( 7.0 ) ); float v ='); // ograničenje sprječava mrlje oko sitnih odsjaja
- skladatelj.addPass(new RenderPass(scena, kam)); skladatelj.addPass(bloom); skladatelj.addPass(new OutputPass);
+const izlaz = new OutputPass; // sjaj se zbraja tek u izlaznom prolazu, pa se višestruko uzorkovani spremnik ne mora ponovno učitavati (znatno brže na mobitelu)
+bloom._fsQuad.render = function (r) { if (this.material !== bloom.blendMaterial) Object.getPrototypeOf(this).render.call(this, r); };
+izlaz.uniforms.tSjaj = { value: bloom.renderTargetsHorizontal[0].texture };
+izlaz.material.fragmentShader = izlaz.material.fragmentShader.replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse, tSjaj;').replace('gl_FragColor = texture2D( tDiffuse, vUv );', 'gl_FragColor = texture2D( tDiffuse, vUv ); vec4 sj = texture2D( tSjaj, vUv ); gl_FragColor.rgb += sj.rgb * sj.a;');
+skladatelj.addPass(new RenderPass(scena, kam)); skladatelj.addPass(bloom); skladatelj.addPass(izlaz);
 
-let W = 1, H = 1, kval = 1; const stanje = { t: 0, p: 0, igra: true, natrag: false, brzina: 1, nazivi: true, autoKam: true, odabran: null, natK: 1, natV: 1 };
+let W = 1, H = 1, stupanj = 0, novaVelicina = false; const stanje = { t: 0, p: 0, igra: true, natrag: false, brzina: 1, nazivi: true, autoKam: true, odabran: null, natK: 1, natV: 1 }; let tel = false;
 function velicina() {
-  W = innerWidth; H = innerHeight; const dpr = min(devicePixelRatio, mob ? 1.75 : 2) * kval; renderer.setPixelRatio(dpr); skladatelj.setPixelRatio(dpr); renderer.setSize(W, H, false); skladatelj.setSize(W, H);
-  razmjer = clamp(W / H * .78, .95, 1.4); kam.aspect = W / H; kam.updateProjectionMatrix(); pozadina.material.uniforms.a.value = W / H; document.body.classList.toggle('compact', W < 760 || H < 560); mjeriNatpise();
+  W = innerWidth; H = innerHeight; const puna = stanje.fiksno ? devicePixelRatio : min(devicePixelRatio, sqrt((mob ? 2.8e6 : 5.2e6) / (W * H))), dpr = max(puna * [1, .85, .72][stupanj], min(puna, 1.5)); // puna razlučivost zaslona, uz gornju granicu broja piksela
+  novaVelicina = false; renderer.setPixelRatio(dpr); skladatelj.setPixelRatio(dpr); renderer.setSize(W, H, false); skladatelj.setSize(W, H);
+  razmjer = clamp(W / H * .78, .95, 1.4); kam.aspect = W / H; kam.updateProjectionMatrix(); pozadina.material.uniforms.a.value = W / H; document.body.classList.toggle('compact', W < 760 || H < 560); tel = min(W, H) < 600; mjeriNatpise();
 }
 
 // Kruženje: azimut kao periodična glatka funkcija vremena petlje (0° = sprijeda, 180° = straga)
@@ -725,45 +734,56 @@ function azimutU(t) {
   const a = K(i - 1), b = K(i), c = K(i + 1), d = K(i + 2), h = c[0] - b[0], s = (t - b[0]) / h, m0 = (c[1] - a[1]) / (c[0] - a[0]) * h, m1 = (d[1] - b[1]) / (d[0] - b[0]) * h, s2 = s * s, s3 = s2 * s;
   return (b[1] * (2 * s3 - 3 * s2 + 1) + m0 * (s3 - 2 * s2 + s) + c[1] * (3 * s2 - 2 * s3) + m1 * (s3 - s2)) * DEG;
 }
-const cam = { az: azimutU(0), el: .24, vaz: 0, vel: 0, zum: 1, zumC: 1, ciljAz: null, ciljEl: null, sx: 0, sy: 0 };
-const vR = new THREE.Vector3, vU = new THREE.Vector3, vF = new THREE.Vector3, vT = new THREE.Vector3, tmp = new THREE.Vector3;
+const cam = { az: azimutU(0), el: .24, vaz: 0, vel: 0, zum: 1, zumC: 1, ciljAz: null, ciljEl: null, nagib: 0 };
+const vR = new THREE.Vector3, vU = new THREE.Vector3, vF = new THREE.Vector3, vT = new THREE.Vector3, vG = new THREE.Vector3, tmp = new THREE.Vector3;
 function kamera(dt) {
   if (stanje.autoKam) { const a = azimutU(stanje.t), e = .25 + .1 * sin(stanje.t / PETLJA * TAU - .6), k = 1 - Math.exp(-dt * (stanje.skok ? 60 : 5)); let d = a - cam.az; d -= round(d / TAU) * TAU; cam.az += d * k; cam.el += (e - cam.el) * k; }
   else if (cam.ciljAz !== null) { let d = cam.ciljAz - cam.az; d -= round(d / TAU) * TAU; const k = 1 - Math.exp(-dt * 7); cam.az += d * k; cam.el += (cam.ciljEl - cam.el) * k; }
   else { cam.az += cam.vaz * dt; cam.el = clamp(cam.el + cam.vel * dt, -1.35, 1.45); const k = Math.exp(-dt * 6); cam.vaz *= k; cam.vel *= k; }
   cam.zum += (cam.zumC - cam.zum) * (1 - Math.exp(-dt * 12));
   const { az, el } = cam; vF.set(sin(az) * cos(el), sin(el), cos(az) * cos(el)); vR.set(cos(az), 0, -sin(az)); vU.crossVectors(vF, vR);
+  const usp = W < 760 && H > W ? smooth(stanje.p * 2.2) * clamp(sin(az) * 1.6, -1, 1) : 0, na = usp * PI / 2, au = abs(usp); cam.nagib = na; vG.set(0, 1, 0); // uspravan zaslon: slika se zakreće pa se dijelovi nižu po visini i vide znatno veći
+  if (na) { tmp.copy(vR); vR.multiplyScalar(cos(na)).addScaledVector(vU, sin(na)); vU.multiplyScalar(cos(na)).addScaledVector(tmp, -sin(na)); vG.applyAxisAngle(vF, na); }
   // Uklapanje u kadar: najmanja udaljenost pri kojoj kutije svih dijelova stanu u slobodni dio zaslona
   const ty = tan(kam.fov * DEG / 2), tx = ty * W / H, nat = stanje.nazivi ? smooth((stanje.p - .55) / .45) * stanje.natK : 0, uski = W < 760, bar = H - traka.getBoundingClientRect().top;
   const gore = 1 - 2 * lerp(uski ? 56 : 44, uski ? 64 : 70 + redova * 25 * stanje.natV, nat) / H, dolje = 1 - 2 * (bar + lerp(16, uski ? 14 : 14 + redova * 25 * stanje.natV, nat)) / H, bok = uski ? .94 : .93;
   const slobG = 1 - 2 * 12 / H, slobD = 1 - 2 * (bar + 8) / H; let A = -1e9, B = -1e9, C = -1e9, D = -1e9; const rz = smooth(stanje.p * 3);
   for (const d of dijelovi) {
-    const b = d.kutija, g = d.grupa.position, rem = d.id.startsWith('remen'), r = rem ? lerp(.62, 1, rz) : 1, kg = rem ? gore / lerp(gore, slobG, nat) : 1, kd = rem ? dolje / lerp(dolje, slobD, nat) : 1; // sastavljen sat: remen smije blago izaći iz kadra
+    const b = d.kutija, g = d.grupa.position, rem = d.id.startsWith('remen'), r = rem ? lerp(.62, lerp(1, .6, au), rz) : 1, kg = rem ? gore / lerp(gore, slobG, nat) : 1, kd = rem ? dolje / lerp(dolje, slobD, nat) : 1; // sastavljen sat: remen smije blago izaći iz kadra
     for (let i = 0; i < 8; i++) { tmp.set(i & 1 ? b.max.x : b.min.x, (i & 2 ? b.max.y : b.min.y) * r, (i & 4 ? b.max.z : b.min.z) * r).add(g); const x = tmp.dot(vR), y = tmp.dot(vU), z = tmp.dot(vF); A = max(A, x / (tx * bok) + z); B = max(B, -x / (tx * bok) + z); C = max(C, y * kg / (ty * gore) + z); D = max(D, -y * kd / (ty * dolje) + z); }
   }
   const sx = (A - B) * tx * bok / 2, sy = (C - D) / (1 / (ty * gore) + 1 / (ty * dolje)), udalj = max((A + B) / 2, C - sy / (ty * gore)) * cam.zum;
   vT.copy(vR).multiplyScalar(sx).addScaledVector(vU, sy); if (cam.fokus) vT.lerp(cam.fokus, cam.tezina); cam.udalj = udalj; kam.position.copy(vT).addScaledVector(vF, udalj); kam.up.copy(vU); kam.lookAt(vT); kam.near = max(1, udalj * .05); kam.far = udalj + 900; kam.updateProjectionMatrix(); kam.updateMatrixWorld();
   // Studijska svjetla prate kameru: glavno sprijeda-lijevo-gore, rubno straga-desno
   const zs = (ID.staklo.pomak - ID.poklopac.pomak) / 2, s = lerp(62, 74 + 40 * razmjer, smooth(stanje.p * 1.6)), sc = glavno.shadow.camera; tmp.set(0, 0, zs * .9);
-  glavno.target.position.copy(tmp); glavno.position.copy(tmp).addScaledVector(vR, -95).addScaledVector(vF, 120).add(new THREE.Vector3(0, 130, 0)); rubno.target.position.copy(tmp); rubno.position.copy(tmp).addScaledVector(vR, 130).addScaledVector(vF, -120).add(new THREE.Vector3(0, 60, 0)); dopuna.target.position.copy(tmp); dopuna.position.copy(tmp).addScaledVector(vR, 90).addScaledVector(vF, 120);
+  glavno.target.position.copy(tmp); glavno.position.copy(tmp).addScaledVector(vR, -95).addScaledVector(vF, 120).addScaledVector(vG, 130); rubno.target.position.copy(tmp); rubno.position.copy(tmp).addScaledVector(vR, 130).addScaledVector(vF, -120).addScaledVector(vG, 60); dopuna.target.position.copy(tmp); dopuna.position.copy(tmp).addScaledVector(vR, 90).addScaledVector(vF, 120);
   const pa = az + 1.25 * sin(FX.vrijeme * .55); prelet.target.position.copy(tmp); prelet.position.copy(tmp).add(new THREE.Vector3(sin(pa) * 150, 45, cos(pa) * 150));
   const j = FX.svjetlo, u = FX.puls; glavno.intensity = 2.3 * j; dopuna.intensity = .35 * j; prelet.intensity = 1.5 * j + u * 1.5; rubno.intensity = 1.5 * lerp(.45, 1, j) + u * 4; scena.environmentIntensity = j; bloom.strength = FX.bloom + u * .1;
   const U = pozadina.material.uniforms, Q = prah.material.uniforms; U.t.value = Q.t.value = FX.vrijeme; U.k.value = Q.k.value = lerp(.12, 1, j); U.p.value = u; Q.h.value = H * renderer.getPixelRatio();
-  sc.left = sc.bottom = -s; sc.right = sc.top = s; sc.near = 40; sc.far = 420; sc.updateProjectionMatrix(); 
+  sc.left = sc.bottom = -s; sc.right = sc.top = s; sc.near = 40; sc.far = 420; sc.updateProjectionMatrix(); pod.material.opacity = .3 * (1 - au);
 }
 
 /* ═════════════════════════════════════════════════════════════════════════
    9. NATPISI
    ═════════════════════════════════════════════════════════════════════════ */
 const traka = document.getElementById('bar'), slojN = document.getElementById('labels'), slojL = document.getElementById('lines'); let redova = 2;
-const natpisi = dijelovi.filter(d => d.natpis).map(d => {
-  const b = document.createElement('button'), g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); b.textContent = d.natpis; b.onclick = () => odaberi(d); slojN.append(b); g.innerHTML = '<line/><circle r="2"/>'; slojL.append(g);
-  return { d, b, g, l: g.firstChild, c: g.lastChild, x: 0, y: 0, w: 60, novo: true, os: (d.kutija.min.z + d.kutija.max.z) / 2 + d.put * d.smjer[2] };
-});
-function mjeriNatpise() { for (const n of natpisi) { n.w = n.b.offsetWidth; n.novo = true; } const uk = natpisi.reduce((s, n) => s + n.w + 10, 0) / 2; redova = clamp(ceil(uk / (W * .9)), 1, 4); }
+// Navode se samo glavni sklopovi (1 = i na mobitelu); naziv i opis svakog drugog dijela otvaraju se dodirom na dio
+const GLAVNI = {
+  staklo: ['Safirno staklo', 1], okvir: ['Okvir'], minutna: ['Kazaljke', 1], brojcanik: ['Brojčanik', 1], izmjenicni: ['Pogon kazaljki'], ploca: ['Glavna ploča', 1], kuciste: ['Kućište'], krunica: ['Krunica', 1],
+  opruga: ['Glavna opruga', 1], cetvrti: ['Zupčanici', 1], sidro: ['Sidro'], mostK: ['Mostovi', 1], balans: ['Balans', 1], zaporni: ['Zaporni kotač'], poklopac: ['Stražnji poklopac', 1], vC2: ['Vijci'],
+};
+const sviNatpisi = dijelovi.filter(d => GLAVNI[d.id]).map(d => {
+  const b = document.createElement('button'), g = document.createElementNS('http://www.w3.org/2000/svg', 'g'), [tekst, mobitel] = GLAVNI[d.id]; b.textContent = tekst; b.onclick = () => odaberi(d); slojN.append(b); g.innerHTML = '<line/><circle r="2.5"/>'; slojL.append(g);
+  return { d, b, g, mobitel, l: g.firstChild, c: g.lastChild, x: 0, y: 0, w: 60, novo: true, os: (d.kutija.min.z + d.kutija.max.z) / 2 + d.put * d.smjer[2] };
+}).sort((p, q) => q.os - p.os); // od prednje prema stražnjoj strani
+let natpisi = sviNatpisi;
+function mjeriNatpise() {
+  natpisi = sviNatpisi.filter(n => !tel || n.mobitel); for (const n of sviNatpisi) { const van = !natpisi.includes(n); n.b.classList.toggle('van', van); n.g.style.display = van ? 'none' : ''; }
+  for (const n of natpisi) { n.w = n.b.offsetWidth; n.novo = true; } const uk = natpisi.reduce((s, n) => s + n.w + 24, 0) / 2; redova = clamp(ceil(uk / (W * .9)), 1, 3); natpisi.forEach((n, i) => { n.s = i % 2; n.r = (i >> 1) % redova; });
+}
 const naZaslon = v => { v.project(kam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; };
 function razmjesti(niz, od, doK, vel, polje, zelja, raz) { // bez preklapanja, uz najmanji ukupni pomak od željenog mjesta
-  niz.sort((a, b) => a[zelja] - b[zelja]); const sk = [];
+  const sk = []; // redoslijed u nizu se zadržava
   for (const n of niz) {
     let g = { n: [n], w: n[vel] + raz, s: n[zelja] - n[vel] / 2, k: 1 };
     while (sk.length && sk.at(-1).s / sk.at(-1).k + sk.at(-1).w > g.s / g.k) { const h = sk.pop(); g = { n: [...h.n, ...g.n], s: h.s + g.s - h.w * g.k, k: h.k + g.k, w: h.w + g.w }; }
@@ -772,25 +792,25 @@ function razmjesti(niz, od, doK, vel, polje, zelja, raz) { // bez preklapanja, u
   }
   for (const g of sk) { let x = g.s / g.k; for (const n of g.n) { n[polje] = x; x += n[vel] + raz; } }
 }
+const UZ_OS = { f: ['staklo', 'minutna', 'brojcanik', 'krunica'], b: ['poklopac', 'balans', 'mostK', 'krunica'] }; // pogled uzduž osi: navode se samo dijelovi koji se vide
+let raspored = '', vidN = 1, redNiz = []; // promjena rasporeda uvijek ide kroz kratko gašenje, pa natpisi nikad ne prelaze jedan preko drugoga
 function osvjeziNatpise(dt) {
-  const vid = stanje.nazivi ? smooth((stanje.p - .9) / .1) * stanje.natK : 0, sam = stanje.odabran, neki = vid > .01 || sam; slojN.classList.toggle('off', vid < .5); if (!neki && !osvjeziNatpise.bio) return; osvjeziNatpise.bio = neki;
-  const a = naZaslon(tmp.set(0, 0, 62).clone()), b = naZaslon(tmp.set(0, 0, -102).clone()), redci = W >= 760 && abs(a[0] - b[0]) > abs(a[1] - b[1]) * .9, bar = H - traka.getBoundingClientRect().top, h = document.body.classList.contains('compact') ? 17 : 20 * stanje.natV;
+  const vid0 = stanje.nazivi ? smooth((stanje.p - .9) / .1) * stanje.natK : 0, sam = stanje.odabran; slojN.classList.toggle('off', vid0 < .5); if (vid0 < .01 && !osvjeziNatpise.bio) return; osvjeziNatpise.bio = vid0 >= .01;
+  const a = naZaslon(tmp.set(0, 0, 62).clone()), b = naZaslon(tmp.set(0, 0, -102).clone()), dx = abs(a[0] - b[0]), dy = abs(a[1] - b[1]), bar = H - traka.getBoundingClientRect().top, h = document.body.classList.contains('compact') ? 24 : 20 * stanje.natV, uspravno = W < 760;
+  // redci iznad i ispod sata (r) ili stupci lijevo i desno (s); + znači da je prednja strana lijevo odnosno gore
+  // pogled ravno sprijeda ili straga (f, b): dijelovi se prekrivaju, pa se navodi samo nekoliko vidljivih
+  const uzOs = abs(vF.z) > (UZ_OS[raspored[0]] ? .88 : .92), vrsta = uzOs ? (vF.z > 0 ? 'f' : 'b') : !uspravno && dx > dy * (raspored[0] === 'r' ? .75 : 1.05) ? 'r' : 's', raz = vrsta === 'r' ? b[0] - a[0] : b[1] - a[1], smjer = uzOs ? vrsta + '+' : uspravno ? 's+' : raspored[0] === vrsta && abs(raz) < 30 ? raspored : vrsta + (raz > 0 ? '+' : '-');
+  if (smjer !== raspored) { vidN = max(0, vidN - dt * 7); if (vidN <= 0 || vid0 < .02 || !raspored || dt > .5) { raspored = smjer; vidN = 0; redNiz = []; for (const n of natpisi) n.novo = true; } } else vidN = min(1, vidN + dt * 5);
+  const vid = vid0 * smooth(vidN), redci = raspored[0] === 'r', osni = UZ_OS[raspored[0]];
   for (const n of natpisi) { n.d.grupa.updateMatrixWorld(); n.p = n.d.sidra.map(s => naZaslon(s.clone().applyMatrix4(n.d.vrtnja.matrixWorld))); n.sx = (n.p[0][0] + n.p[1][0] + n.p[2][0] + n.p[3][0]) / 4; n.sy = (n.p[0][1] + n.p[1][1] + n.p[2][1] + n.p[3][1]) / 4; n.h = h; }
-  // Strana i red ovise samo o mjestu duž osi rastavljanja, pa natpisi pri okretanju ne preskaču s jedne strane na drugu
-  natpisi.filter(n => !n.d.id.startsWith('remen')).sort((p, q) => q.os - p.os).forEach((n, i) => { n.s = i % 2; n.r = (i >> 1) % redova; });
-  for (const n of natpisi) if (n.d.id === 'remenG') { n.s = 0; n.r = 0; } else if (n.d.id === 'remenD') { n.s = 1; n.r = 0; }
-  if (redci) { for (const s of [0, 1]) for (let r = 0; r < redova; r++) { const niz = natpisi.filter(n => n.s === s && n.r === r); razmjesti(niz, 12, W - 12, 'w', 'cx', 'sx', 8); for (const n of niz) n.cy = s ? H - bar - 12 - h - r * 25 * stanje.natV : 68 + r * 25 * stanje.natV; } }
-  else if (W < 760 && abs(a[0] - b[0]) > abs(a[1] - b[1])) { // uspravan zaslon: dijelovi bliže rubu dobivaju natpis bliže sredini, pa se linije ne križaju, a sat ostaje slobodan
-    const sred = natpisi.reduce((q, n) => q + n.sy, 0) / natpisi.length, niz = natpisi.slice().sort((p, q) => p.sx - q.sx), pola = ceil(niz.length / 2), vrh = 60, dno = H - bar - 8;
-    for (const s of [0, 1]) { const st = s ? niz.slice(pola).reverse() : niz.slice(0, pola), g = [[], []]; st.forEach((n, i) => { n.s = s; g[n.d.id === 'remenG' ? 0 : n.d.id === 'remenD' ? 1 : i % 2].push(n); });
-      g.forEach((l, d) => { const prostor = d ? dno - sred : sred - vrh, m = min(46, max(0, prostor - l.length * (h + 1))), kor = min(h + 5, (prostor - m) / l.length); l.forEach((n, i) => { n.cx = s ? W - n.w - 6 : 6; n.cy = d ? sred + m + i * kor : sred - m - h - i * kor; }); }); }
-  }
-  else { // stupci: lijevo i desno, poredani odozgo prema dolje
-    const vrh = W < 760 ? 58 : 74; for (const s of [0, 1]) { const niz = natpisi.filter(n => n.s === s), m = min(6, (H - bar - vrh - 10 - niz.length * h) / niz.length); razmjesti(niz, vrh, H - bar - 10, 'h', 'cy', 'sy', max(0, m)); for (const n of niz) n.cx = s ? W - n.w - 8 : 8; } }
+  if (!redNiz.length) { redNiz = osni ? natpisi.filter(n => osni.includes(n.d.id)).sort((p, q) => p.sy - q.sy) : raspored[1] === '-' ? natpisi.slice().reverse() : natpisi.slice(); const sr = osni ? redNiz.slice().sort((p, q) => p.sx - q.sx) : null; redNiz.forEach((n, i) => { n.strana = osni ? +(sr.indexOf(n) >= 2) : n.s; }); }
+  const poredak = redNiz;
+  if (redci) { for (const s of [0, 1]) for (let r = 0; r < redova; r++) { const niz = poredak.filter(n => n.s === s && n.r === r); razmjesti(niz, 12, W - 12, 'w', 'cx', 'sx', 14); for (const n of niz) n.cy = s ? H - bar - 12 - h - r * 25 * stanje.natV : 68 + r * 25 * stanje.natV; } }
+  else { const vrh = uspravno ? 66 : 74, dno = H - bar - 12; for (const s of [0, 1]) { const niz = poredak.filter(n => n.strana === s), m = min(uspravno ? 26 : 14, (dno - vrh - niz.length * h) / niz.length); for (const n of niz) n.zy = n.sy - (osni && n.d.id === 'krunica' ? 34 : 0); razmjesti(niz, vrh, dno, 'h', 'cy', 'zy', max(0, m)); for (const n of niz) n.cx = s ? min(W - n.w - 8, W / 2 + H * .46) : max(8, W / 2 - H * .46 - n.w); } }
   const k = 1 - Math.exp(-dt * 9);
   for (const n of natpisi) {
-    const o = n.d === sam || (sam?.vijak && n.d.vijak && n.d.opis === sam.opis), v = max(vid, 0); if (n.novo || vid < .02) { n.x = n.cx; n.y = n.cy; n.novo = false; } else { n.x += (n.cx - n.x) * k; n.y += (n.cy - n.y) * k; }
-    const c = redci ? [n.x + n.w / 2, n.s ? n.y : n.y + h] : [n.s ? n.x : n.x + n.w, n.y + h / 2]; let q = n.p[0], best = 1e9; for (const p of n.p) { const d = redci ? (n.s ? -p[1] : p[1]) : (n.s ? -p[0] : p[0]); if (d < best) { best = d; q = p; } }
+    const o = n.d === sam || (sam?.vijak && n.d.vijak && n.d.opis === sam.opis), v = poredak.includes(n) ? vid : 0; n.b.style.visibility = v ? '' : 'hidden'; if (!v) { n.b.style.opacity = n.g.style.opacity = 0; n.novo = true; continue; } if (n.novo) { n.x = n.cx; n.y = n.cy; n.novo = false; } else { n.x += (n.cx - n.x) * k; n.y += (n.cy - n.y) * k; }
+    const c = redci ? [n.x + n.w / 2, n.s ? n.y : n.y + h] : [n.strana ? n.x : n.x + n.w, n.y + h / 2]; let q = n.p[0], best = 1e9; for (const p of n.p) { const d = redci ? (n.s ? -p[1] : p[1]) : (n.strana ? -p[0] : p[0]); if (d < best) { best = d; q = p; } }
     n.b.style.opacity = n.g.style.opacity = v; n.b.style.transform = `translate(${n.x.toFixed(1)}px,${n.y.toFixed(1)}px)`; n.b.classList.toggle('sel', !!o); n.g.classList.toggle('sel', !!o);
     n.l.setAttribute('x1', c[0]); n.l.setAttribute('y1', c[1]); n.l.setAttribute('x2', q[0]); n.l.setAttribute('y2', q[1]); n.c.setAttribute('cx', q[0]); n.c.setAttribute('cy', q[1]);
   }
@@ -815,9 +835,9 @@ function klik(x, y) {
 const prst = new Map; let pomak = 0, stisak = 0, zadnjiPokret = 0;
 platno.addEventListener('pointerdown', e => { platno.setPointerCapture(e.pointerId); prst.set(e.pointerId, [e.clientX, e.clientY]); if (prst.size === 1) pomak = 0; else { pomak = 99; const [a, b] = [...prst.values()]; stisak = dist(a, b); } cam.vaz = cam.vel = 0; platno.classList.add('grab'); });
 platno.addEventListener('pointermove', e => {
-  const p = prst.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
+  const p = prst.get(e.pointerId); if (!p) return; let dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
   if (prst.size === 2) { const [a, b] = [...prst.values()], s = dist(a, b); cam.zumC = clamp(cam.zumC * stisak / max(s, 1), .12, 2.2); stisak = s; return; }
-  pomak += hypot(dx, dy); if (pomak < 6) return; postaviAuto(false); cam.ciljAz = null; const k = 4.2 / min(W, H, 900); cam.az -= dx * k; cam.el = clamp(cam.el + dy * k, -1.35, 1.45); const v = 1000 / max(8, e.timeStamp - zadnjiPokret); zadnjiPokret = e.timeStamp; cam.vaz = clamp(-dx * k * v, -2.5, 2.5); cam.vel = clamp(dy * k * v, -2, 2);
+  pomak += hypot(dx, dy); if (pomak < 6) return; postaviAuto(false); cam.ciljAz = null; const k = 4.2 / min(W, H, 900), cn = cos(cam.nagib), sn = sin(cam.nagib); [dx, dy] = [dx * cn + dy * sn, dy * cn - dx * sn]; cam.az -= dx * k; cam.el = clamp(cam.el + dy * k, -1.35, 1.45); const v = 1000 / max(8, e.timeStamp - zadnjiPokret); zadnjiPokret = e.timeStamp; cam.vaz = clamp(-dx * k * v, -2.5, 2.5); cam.vel = clamp(dy * k * v, -2, 2);
 });
 for (const v of ['pointerup', 'pointercancel']) platno.addEventListener(v, e => { if (!prst.delete(e.pointerId)) return; if (!prst.size) { platno.classList.remove('grab'); if (e.timeStamp - zadnjiPokret > 80) cam.vaz = cam.vel = 0; if (v === 'pointerup' && pomak < 6) klik(e.clientX, e.clientY); } });
 platno.addEventListener('wheel', e => { e.preventDefault(); cam.zumC = clamp(cam.zumC * Math.exp(clamp(e.deltaY, -120, 120) * .0016), .12, 2.2); }, { passive: false });
@@ -831,12 +851,14 @@ el('brzina').onchange = e => { stanje.brzina = +e.target.value; };
 el('nazivi').onclick = () => { stanje.nazivi = !stanje.nazivi; el('nazivi').setAttribute('aria-pressed', stanje.nazivi); };
 el('auto').onclick = () => { postaviAuto(!stanje.autoKam); cam.zumC = 1; }; document.querySelectorAll('[data-az]').forEach(b => b.onclick = () => pogled(+b.dataset.az));
 addEventListener('keydown', e => { if (e.code === 'Space' && !/BUTTON|SELECT/.test(e.target.tagName)) { e.preventDefault(); postaviIgru(!stanje.igra); } else if (e.code === 'Escape') odaberi(null); });
-addEventListener('resize', velicina);
+addEventListener('resize', () => { novaVelicina = true; }); // veličina se mijenja tek neposredno prije iscrtavanja, inače bi se vidio prazan (crn) kadar
+platno.addEventListener('webglcontextlost', e => { e.preventDefault(); el('load').textContent = 'Obnavljam prikaz…'; el('load').classList.remove('done'); });
+platno.addEventListener('webglcontextrestored', () => { izradiOkolis(); stupanj = min(2, stupanj + 1); mjera.gotovo = true; novaVelicina = true; el('load').classList.add('done'); });
 
 /* ═════════════════════════════════════════════════════════════════════════
    11. GLAVNA PETLJA
    ═════════════════════════════════════════════════════════════════════════ */
-let zadnji = 0, sporo = 0, brojK = 0, fazaT = '', pokazP = -1;
+let zadnji = 0, fazaT = '', pokazP = -1;
 function kadar(dt, crtaj = true) {
   if (stanje.igra) { stanje.t = (stanje.t + dt * stanje.brzina) % PETLJA; stanje.p = progressU(stanje.t); }
   const p = stanje.p; FX.vrijeme += dt; if (p <= 0 && kadar.p > 0) FX.puls = 1; kadar.p = p; FX.puls *= Math.exp(-dt * 2.4); // bljesak kad posljednji vijak sjedne
@@ -845,14 +867,24 @@ function kadar(dt, crtaj = true) {
   const f = p <= 0 ? 'Sat radi i pokazuje točno vrijeme' : p >= 1 ? 'Rastavljen, mehanizam miruje' : !stanje.igra ? 'Ručno rastavljanje' : stanje.t < 12 ? 'Rastavljanje' : p <= VIJCI ? 'Vijci se uvrću' : 'Sastavljanje'; if (f !== fazaT) el('faza').textContent = fazaT = f;
   if (crtaj) skladatelj.render(dt);
 }
+// Prilagodba kvalitete: razlučivost se smanjuje samo ako je prikaz doista spor i samo ako to pomaže.
+// U štednji energije uređaj sam ograničava prikaz na 30 sličica u sekundi; tada smanjivanje ne pomaže i ne provodi se.
+const mjera = { n: -40, zbroj: 0, prije: 0, gotovo: false };
+function kvaliteta(s) {
+  if (mjera.gotovo || ++mjera.n <= 0) return; mjera.zbroj += s; if (mjera.n < 90) return;
+  const sr = mjera.zbroj / mjera.n; mjera.n = -10; mjera.zbroj = 0;
+  if (mjera.prije && sr > mjera.prije * .9) { stupanj--; mjera.gotovo = novaVelicina = true; return; } // nije pomoglo: vraća se bolja slika
+  if (sr > (mob ? 1 / 26 : 1 / 45) && stupanj < 2) { mjera.prije = sr; stupanj++; novaVelicina = true; } else mjera.prije = 0;
+}
 function petlja(ms) {
-  const s = (ms - zadnji) / 1000, dt = min(.1, max(0, s)); zadnji = ms; kadar(dt);
-  if (!stanje.fiksno && s < .5 && ++brojK > 40) { sporo = lerp(sporo || s, s, .05); if (brojK > 130 && sporo > 1 / 45 && kval > .55) { kval *= .84; brojK = 0; sporo = 0; velicina(); if (kval < .75) bloom.enabled = false; } } // prilagodba kvalitete slabijim uređajima
+  const s = (ms - zadnji) / 1000, dt = min(.1, max(0, s)); zadnji = ms; if (!stanje.fiksno && s < .5) kvaliteta(s);
+  if (novaVelicina) velicina(); // uvijek prije iscrtavanja, u istom kadru
+  if (!renderer.getContext().isContextLost()) kadar(dt);
   requestAnimationFrame(petlja);
 }
 if (matchMedia('(prefers-reduced-motion:reduce)').matches) { postaviIgru(false); postaviAuto(false); } else postaviIgru(true);
 velicina(); rastavi(0); renderer.compile(scena, kam); requestAnimationFrame(t => { zadnji = t; petlja(t); el('load').classList.add('done'); });
-window.sat = { THREE, FX, sat0, cam, scena, kam, skladatelj, bloom, pozadina, prah, pod, velicina, natpisi, stanje, dijelovi, ID, G, S, meh, renderer, izvod, postaviKutove, rastavi, kadar, pogled, odaberi, progressU, postaviIgru }; // za provjeru iz konzole
+window.sat = { THREE, FX, sat0, cam, scena, kam, skladatelj, bloom, pozadina, prah, pod, velicina, natpisi: () => natpisi, izradiOkolis, mjera, stanje, dijelovi, ID, G, S, meh, renderer, izvod, postaviKutove, rastavi, kadar, pogled, odaberi, progressU, postaviIgru }; // za provjeru iz konzole
 </script>
 </body>
 </html>
