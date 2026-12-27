@@ -1,7 +1,7 @@
 {
   "name": "ambient-clock",
-  "version": "1.0.0",
-  "description": "Fullscreen wallpaper slideshow with a liquid glass clock",
+  "version": "1.1.1",
+  "description": "Fullscreen wallpaper slideshow with a liquid glass clock, quiet bossa nova and a Pomodoro timer",
   "packageType": "app",
   "appName": "Ambient Clock",
   "appPath": "app/index.html",
@@ -12,7 +12,7 @@
     "ColorF3Blue"
   ],
   "scripts": {
-    "images": "node tools/build-manifest.js",
+    "manifest": "node tools/build-manifest.js",
     "start": "node tools/serve.js"
   }
 }
